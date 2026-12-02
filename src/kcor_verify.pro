@@ -167,14 +167,14 @@ pro kcor_verify, date, config_filename=config_filename, status=status
   mg_log, name=logger_name, logger=logger
   logger->setProperty, format='%(time)s %(levelshortname)s: %(message)s'
 
-  ; list_file : listing of the tar file for that date 
+  ; list_file : listing of the tar file for that date
   ; log_file  : original t1.log file 
 
-  ; verify that the listing of the tar files includes all files and 
-  ; only all the files that are in the original t1.log
+  ; verify that the listing of the tar files includes all files and only the
+  ; files that are in the original t1.log
 
-  ; NOTE: the tar file includes the t1.log itself so the list_file 
-  ;       has one extra line 
+  ; [NOTE]: the tar file might include the t1.log itself so the list_file has one
+  ; extra line
 
   mg_log, 'verifying %s', date, name=logger_name, /info
   mg_log, 'raw directory %s', filepath(date, root=run->config('processing/raw_basedir')), $
@@ -212,7 +212,14 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   ; TEST: check if log/list files exist
 
-  if (file_test(log_filename)) then n_log_lines = file_lines(log_filename)
+  if (file_test(log_filename)) then begin
+    log_found = 1B
+    n_log_lines = file_lines(log_filename)
+  endif else begin
+    log_found = 0B
+    n_log_lines = 0L
+  endelse
+
   if (file_test(machine_log_filename)) then begin
     machine_log_found = 1B
     n_machine_log_lines = file_lines(machine_log_filename)
@@ -220,21 +227,28 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     machine_log_found = 0B
     n_machine_log_lines = 0L
   endelse
+
   if (file_test(list_filename)) then n_list_lines = file_lines(list_filename)
 
   if (~file_test(log_filename)) then begin 
-    mg_log, 't1.log file not found', name=logger_name, /error
-    status or= 1L
+    if (run->epoch('require_t1_log')) then begin
+      mg_log, 't1.log file not found', name=logger_name, /error
+      status or= 1L
+    endif else begin
+      mg_log, 't1.log file not found', name=logger_name, /warn
+    endelse
     goto, test2_done
   endif
+
   if (~file_test(machine_log_filename)) then begin 
-     if (run->epoch('require_machine_log')) then begin
-       mg_log, 'machine.log file not found', name=logger_name, /error
-       status or= 1L
+    if (run->epoch('require_machine_log')) then begin
+      mg_log, 'machine.log file not found', name=logger_name, /error
+      status or= 1L
     endif else begin
-       mg_log, 'machine.log file not found', name=logger_name, /warn
+      mg_log, 'machine.log file not found', name=logger_name, /warn
     endelse
   endif
+
   if (~file_test(list_filename)) then begin 
     mg_log, 'tarlist file not found', name=logger_name, /error
     status or= 1L
@@ -243,11 +257,13 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   ; TEST: if log file and list file exist, check number of lines:
   ;   list_file # of lines = log_file # of lines - 1
-  ;   because the t1.log file is included in the tar
+  ;   because the t1.log file might be included in the tar
 
-  mg_log, 'log file: %s (%d lines)', $
-          file_basename(log_filename), n_log_lines, $
-          name=logger_name, /info
+  if (log_found) then begin
+    mg_log, 'log file: %s (%d lines)', $
+            file_basename(log_filename), n_log_lines, $
+            name=logger_name, /info
+  endif
   if (machine_log_found) then begin
     mg_log, 'machine log file: %s (%d lines)', $
             file_basename(machine_log_filename), n_machine_log_lines, $
@@ -258,16 +274,26 @@ pro kcor_verify, date, config_filename=config_filename, status=status
           name=logger_name, /info
 
   ; subtract t1, t2, and machine logs from tarlist file, i.e., -3 below
-  n_non_data_files = 2 + machine_log_found
-  if ((n_log_lines ne n_list_lines - n_non_data_files) || (n_list_lines eq 0)) then begin 
-    mg_log, '# of lines in t1.log (%d) and tarlist (%d) do not match', $
-            n_log_lines, n_list_lines - n_non_data_files, $
-            name=logger_name, /error
-    status or= 1L
-    goto, test1_done
+  if (log_found || machine_log_found) then begin
+    n_non_data_files = 2 * log_found + machine_log_found
+    ; determine whether comparing against t1.log or machine.log
+    if (log_found) then begin
+      name = 't1.log'
+      n_lines = n_log_lines
+    endif else begin
+      name = 'machine.log'
+      n_lines = n_machine_log_lines
+    endelse
+    if ((n_lines ne n_list_lines - n_non_data_files) || (n_list_lines eq 0)) then begin 
+      mg_log, '# of lines in %s (%d) and tarlist (%d) do not match', $
+              name, n_log_lines, n_list_lines - n_non_data_files, $
+              name=logger_name, /error
+      status or= 1L
+      goto, test1_done
+    endif
   endif
 
-  if (machine_log_found) then begin
+  if (machine_log_found and log_found) then begin
     if ((n_machine_log_lines ne n_log_lines)) then begin 
       mg_log, '# of lines in t1.log and machine.log do not match', $
               name=logger_name, /error
@@ -311,31 +337,33 @@ pro kcor_verify, date, config_filename=config_filename, status=status
   log_name = '' 
   log_size = 0L
 
-  openr, lun, log_filename, /get_lun
-  for  j = 0, n_log_lines - 1L do begin 
-    readf, lun, log_name, log_size, format='(a24, 1x, f8.0)'
-    log_name += '.gz'
-    pick = where(list_names eq log_name, npick)
+  if (log_found) then begin
+    openr, lun, log_filename, /get_lun
+    for  j = 0, n_log_lines - 1L do begin 
+      readf, lun, log_name, log_size, format='(a24, 1x, f8.0)'
+      log_name += '.gz'
+      pick = where(list_names eq log_name, npick)
 
-    if (npick lt 1L) then begin
-      mg_log, 'log file %s missing in tar list', log_name, $
-              name=logger_name, /error
-      status or= 1L
-      free_lun, lun
-      goto, test1_done
-    endif
+      if (npick lt 1L) then begin
+        mg_log, 'log file %s missing in tar list', log_name, $
+                name=logger_name, /error
+        status or= 1L
+        free_lun, lun
+        goto, test1_done
+      endif
 
-    if (npick lt 1L) then begin
-      mg_log, 'log file %s in tar list %d times', log_name, npick, $
-              name=logger_name, /error
-      status or= 1L
-      free_lun, lun
-      goto, test1_done
-    endif
-  endfor 
-  free_lun, lun
+      if (npick lt 1L) then begin
+        mg_log, 'log file %s in tar list %d times', log_name, npick, $
+                name=logger_name, /error
+        status or= 1L
+        free_lun, lun
+        goto, test1_done
+      endif
+    endfor 
+    free_lun, lun
+  endif
 
-  if (machine_log_found) then begin
+  if (log_found and machine_log_found) then begin
     openr, log_lun, log_filename, /get_lun
     openr, machine_log_lun, machine_log_filename, /get_lun
     log_line = ''
@@ -394,7 +422,18 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   test1_done:
 
-  ; read log to find names and sizes 
+  ; read log to find names and sizes
+
+  if (~log_found and machine_log_found) then begin
+    log_filename = machine_log_filename
+    n_log_lines = n_machine_log_lines
+  endif else begin
+    if (~machine_log_found) then begin
+      mg_log, 'neither t1 nor machine log found', name=logger_name, /error
+      status += 1L
+      goto, sizecheck_done
+    endif
+  endelse
 
   log_names = strarr(n_log_lines)
   log_sizes = lonarr(n_log_lines)
@@ -408,6 +447,8 @@ pro kcor_verify, date, config_filename=config_filename, status=status
   openr, lun, log_filename, /get_lun
   readf, lun, log_sizes, format='(25x, f8.0)'
   free_lun, lun
+
+  sizecheck_done:
 
   ; TEST: check that any file listed in the list is also in the t1.log
   ; (e.g. no extra FTS files were put in the directory from other days 

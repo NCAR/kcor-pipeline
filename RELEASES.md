@@ -1480,3 +1480,5 @@
 - log errors when validating files
 
 #### 2.2.53
+
+- option to not require t1 log

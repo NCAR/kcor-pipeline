@@ -73,11 +73,16 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
     file_mkdir, l0_dir
   endif
 
-  ; determine end-of-day is already done if t1.log has already been copied to
-  ; the level0 directory
+  ; determine end-of-day is already done if machine log or t1.log has already
+  ; been copied to the level0 directory
+  machine_log_file = filepath(date + '.kcor.machine.log', root=l0_dir)
+  if (file_test(machine_log_file, /regular)) then begin
+    mg_log, 'machine log in level0/, end-of-day already done', name='kcor/eod', /info
+    goto, done
+  endif
   t1_log_file = filepath(date + '.kcor.t1.log', root=l0_dir)
   if (file_test(t1_log_file, /regular)) then begin
-    mg_log, 't1 log in level0/, validation already done', name='kcor/eod', /info
+    mg_log, 't1 log in level0/, end-of-day already done', name='kcor/eod', /info
     goto, done
   endif
 
@@ -124,13 +129,14 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
     endfor
   endif
 
-  if (run->epoch('require_machine_log')) then begin
-    machine_log_file = filepath(date + '.kcor.machine.log', root=date_dir)
-    if (file_test(machine_log_file, /regular)) then begin
-      mg_log, 'copying machine log to level0/', name='kcor/eod', /info
-      file_copy, machine_log_file, l0_dir, /overwrite
-    endif else begin
-      mg_log, 'machine log not present', name='kcor/eod', /info
+  machine_log_file = filepath(date + '.kcor.machine.log', root=date_dir)
+  if (file_test(machine_log_file, /regular)) then begin
+    mg_log, 'copying machine log to level0/', name='kcor/eod', /info
+    file_copy, machine_log_file, l0_dir, /overwrite
+  endif else begin
+    mg_log, 'machine log not present', name='kcor/eod', /info
+    if (run->epoch('require_machine_log')) then begin
+      mg_log, 'exiting...', name='kcor/eod', /info
       goto, done
     endelse
   endif
@@ -141,7 +147,10 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
     file_copy, t1_log_file, l0_dir, /overwrite
   endif else begin
     mg_log, 't1 log does not exist in %s', date_dir, name='kcor/eod', /info
-    goto, done
+    if (run->epoch('require_t1_log')) then begin
+      mg_log, 'exiting...', name='kcor/eod', /info
+      goto, done
+    endif
   endelse
 
   t2_log_file = filepath(date + '.kcor.t2.log', root=date_dir)
@@ -279,6 +288,11 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
 
   if (run->config('eod/validate_t1')) then begin
     mg_log, 'validating t1.log', name='kcor/eod', /info
+    if (~file_test(t1_log_file, /regular)) then begin
+      mg_log, 't1.log not present, not validating', name='kcor/eod', /warn
+      goto, done_validating
+    endif
+
     n_lines = file_lines(t1_log_file)
     if (n_lines gt 0L) then begin
       lines = strarr(n_lines)
