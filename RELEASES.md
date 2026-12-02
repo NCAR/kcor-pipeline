@@ -1482,3 +1482,4 @@
 #### 2.2.53
 
 - option to not require t1 log
+- check kcor_process database table for non-processed dates in verification

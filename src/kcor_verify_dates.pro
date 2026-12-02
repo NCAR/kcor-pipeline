@@ -71,6 +71,37 @@ pro kcor_verify_dates, date_expression, config_filename=config_filename
     mg_log, 'no failed days', name='kcor/verify', /info
   endelse
 
+  ; use the config file to get database login info
+
+  config_spec_filename = filepath('kcor.spec.cfg', $
+                                  subdir=['..', 'config'], $
+                                  root=mg_src_root())
+
+  options = mg_read_config(config_filename, spec=config_spec_filename)
+  update_db = options->get('update', section='database')
+  db_filename = options->get('config_filename', section='database')
+  db_filename_section = options->get('config_section', section='database')
+
+  if (keyword_set(update_db)) then begin
+    ; create database object
+    db = kcordbmysql(logger_name=console_logger)
+    db->connect, config_filename=db_filename, $
+                 config_section=db_filename_section
+
+    ; check to make sure there are no dates that are processing
+    sql_query = 'select process_id, status, mlso_numfiles.obs_day from kcor_process inner join mlso_numfiles on obsday_id=mlso_numfiles.day_id where status != "processed";'
+    unprocessed_days = db->query(sql_query, count=n_unprocessed_days)
+    for d = 0L, n_unprocessed_days - 1L do begin
+      day = unprocessed_days[d]
+      mg_log, 'process_id: %06d %10s status: %s', day.process_id, day.obs_day, day.status, $
+              name=console_logger, /info
+    endfor
+
+    if (obj_valid(db)) then obj_destroy, db
+  endif
+
+  if (obj_valid(options)) then obj_destroy, options
+
   obj_destroy, failed_days
   mg_log, /quit
   exit, status=n_failed_days
