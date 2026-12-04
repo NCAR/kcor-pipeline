@@ -1479,7 +1479,8 @@
 - handle realtime lag plot if there are no files
 - log errors when validating files
 
-#### 2.2.53
+#### 2.2.53 [Dec 4, 2026]
 
 - option to not require t1 log
 - check kcor_process database table for non-processed dates in verification
+- epoch file changes for bad cal sequences
