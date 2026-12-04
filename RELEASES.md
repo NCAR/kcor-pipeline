@@ -1484,3 +1484,5 @@
 - option to not require t1 log
 - check kcor_process database table for non-processed dates in verification
 - epoch file changes for bad cal sequences
+
+#### 2.2.54
