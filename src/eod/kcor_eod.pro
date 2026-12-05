@@ -138,8 +138,8 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
     if (run->epoch('require_machine_log')) then begin
       mg_log, 'exiting...', name='kcor/eod', /info
       goto, done
-    endelse
-  endif
+    endif
+  endelse
 
   t1_log_file = filepath(date + '.kcor.t1.log', root=date_dir)
   if (file_test(t1_log_file, /regular)) then begin

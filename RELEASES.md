@@ -1486,3 +1486,5 @@
 - epoch file changes for bad cal sequences
 
 #### 2.2.54
+
+- fix syntax error for end-of-day processing
