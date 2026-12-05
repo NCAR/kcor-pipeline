@@ -1489,4 +1489,6 @@
 
 - fix syntax error for end-of-day processing
 
-#### 2.2.55
+#### 2.2.55 [Dec 5, 2026]
+
+- fix crash in end-of-day
