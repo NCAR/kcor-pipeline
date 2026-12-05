@@ -28,6 +28,9 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
     goto, done
   endif
 
+  ; assume success, and mark it failed if something fails
+  success = 1B
+
   valid_date = kcor_valid_date(date, msg=msg)
   if (~valid_date) then message, msg
 
