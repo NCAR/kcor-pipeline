@@ -28,8 +28,10 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
     goto, done
   endif
 
-  ; assume success, and mark it failed if something fails
+  ; assume success, and mark it failed if something fails; assume no cal files
+  ; unless we check and they are there
   success = 1B
+  cal_status = 4L
 
   valid_date = kcor_valid_date(date, msg=msg)
   if (~valid_date) then message, msg
@@ -344,8 +346,6 @@ pro kcor_eod, date, config_filename=config_filename, reprocess=reprocess
   endif else begin
     success = n_missing eq 0L && n_wrongsize eq 0L
   endelse
-
-  cal_status = 4L
 
   ; default start_state if KCOR_REDUCE_CALIBRATION is not performed
   start_state = lonarr(2)
