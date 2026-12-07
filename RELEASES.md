@@ -1496,3 +1496,5 @@
 #### 2.2.56 [Dec 7, 2026]
 
 - fix check for calibration reduction status
+
+#### 2.2.57
