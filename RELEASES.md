@@ -1493,4 +1493,6 @@
 
 - fix crash in end-of-day
 
-#### 2.2.56
+#### 2.2.56 [Dec 7, 2026]
+
+- fix check for calibration reduction status
