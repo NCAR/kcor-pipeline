@@ -87,7 +87,7 @@ $command = "create table kcor_process (
   status                                enum(\"processed\", \"processing\"),
   hostname                              varchar(50),
 
-  index (obsday_id),
+  unique (obsday_id),
 
   foreign key (obsday_id) references mlso_numfiles(day_id),
   foreign key (kcor_sw_id) references kcor_sw(sw_id)
