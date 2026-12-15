@@ -1498,3 +1498,5 @@
 - fix check for calibration reduction status
 
 #### 2.2.57
+
+- allow different config FLAGS for launching CME detection

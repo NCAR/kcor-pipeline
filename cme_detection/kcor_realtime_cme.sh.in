@@ -21,7 +21,8 @@ KCOR_ROOT=$(dirname $KCOR_CME_ROOT)
 KCOR_CME_PATH=+${KCOR_CME_ROOT}:+${KCOR_ROOT}/gen:+${KCOR_ROOT}/lib:+${KCOR_ROOT}/lib:+${KCOR_ROOT}/src:"<IDL_DEFAULT>"
 KCOR_CME_DLM_PATH=+${KCOR_ROOT}/src:+${KCOR_ROOT}/lib:"<IDL_DEFAULT>"
 
-FLAGS=cme
+# use first argument as FLAGS, defaulting to "cme" if not present
+FLAGS="${1:-cme}"
 
 SCRIPT_NAME=kcor_cme_detection_job
 
