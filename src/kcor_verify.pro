@@ -245,17 +245,17 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     if (run->epoch('require_t1_log')) then begin
       mg_log, 't1.log file not found', name=logger_name, /error
       status or= 1L
+      goto, test2_done
     endif else begin
-      mg_log, 't1.log file not found', name=logger_name, /debug
+      mg_log, 't1.log file not found', name=logger_name, /info
     endelse
-    goto, test2_done
   endif
 
   if (~file_test(machine_log_filename)) then begin 
     if (run->epoch('require_machine_log')) then begin
       mg_log, 'machine.log file not found', name=logger_name, /error
       status or= 1L
-      ; [TODO]: skip some testing?
+      goto, test2_done
     endif else begin
       mg_log, 'machine.log file not found', name=logger_name, /info
     endelse
@@ -286,7 +286,7 @@ pro kcor_verify, date, config_filename=config_filename, status=status
           name=logger_name, /info
 
   ; subtract t1, t2, and machine logs from tarlist file, i.e., -3 below
-  if (log_found || machine_log_found) then begin
+  if (t1_log_found || machine_log_found) then begin
     n_non_data_files = t1_log_found + t2_log_found + machine_log_found
     ; determine whether comparing against t1.log or machine.log
     if (t1_log_found) then begin
@@ -305,7 +305,7 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     endif
   endif
 
-  if (machine_log_found and t1_log_found) then begin
+  if (t1_log_found && machine_log_found) then begin
     if ((n_machine_log_lines ne n_t1_log_lines)) then begin 
       mg_log, '# of lines in t1.log and machine.log do not match', $
               name=logger_name, /error
@@ -342,22 +342,38 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     status or= 1L
   endif
 
+  ; read log to find names and sizes
+
+  if (~t1_log_found && machine_log_found) then begin
+    log_filename = machine_log_filename
+    n_log_lines = n_machine_log_lines
+    log_name = 'machine'
+  endif else if (t1_log_found && ~machine_log_found) then begin
+    log_filename = t1_log_filename
+    n_log_lines = n_t1_log_lines
+    log_name = 't1'
+  endif else begin
+    mg_log, 'neither t1 nor machine log found', name=logger_name, /error
+    status += 1L
+    goto, sizecheck_done
+  endelse
+
   ; TEST: check that any file listed in the log is also in the list - no missing
   ; TEST: check that any file listed in the log is listed only one -- no double  
   ; TEST: check that all files have the correct size 
  
-  log_name = '' 
+  logline_filename = '' 
   log_size = 0L
 
-  if (log_found) then begin
-    openr, lun, t1_log_filename, /get_lun
+  if (t1_log_found || machine_log_found) then begin
+    openr, lun, log_filename, /get_lun
     for  j = 0, n_log_lines - 1L do begin 
-      readf, lun, log_name, log_size, format='(a24, 1x, f8.0)'
-      log_name += '.gz'
-      pick = where(list_names eq log_name, npick)
+      readf, lun, logline_filename, log_size, format='(a24, 1x, f8.0)'
+      logline_filename += '.gz'
+      pick = where(list_names eq logline_filename, npick)
 
       if (npick lt 1L) then begin
-        mg_log, 'log file %s missing in tar list', log_name, $
+        mg_log, 'log file %s missing in tar list', logline_filename, $
                 name=logger_name, /error
         status or= 1L
         free_lun, lun
@@ -365,7 +381,7 @@ pro kcor_verify, date, config_filename=config_filename, status=status
       endif
 
       if (npick lt 1L) then begin
-        mg_log, 'log file %s in tar list %d times', log_name, npick, $
+        mg_log, 'log file %s in tar list %d times', logline_filename, npick, $
                 name=logger_name, /error
         status or= 1L
         free_lun, lun
@@ -375,7 +391,7 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     free_lun, lun
   endif
 
-  if (log_found and machine_log_found) then begin
+  if (t1_log_found && machine_log_found) then begin
     openr, log_lun, t1_log_filename, /get_lun
     openr, machine_log_lun, machine_log_filename, /get_lun
     log_line = ''
@@ -433,23 +449,6 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 ;  endelse
 
   test1_done:
-
-  ; read log to find names and sizes
-
-  if (~t1_log_found and machine_log_found) then begin
-    log_filename = machine_log_filename
-    n_log_lines = n_machine_log_lines
-    log_name = 'machine'
-  endif else begin
-    if (~machine_log_found) then begin
-      mg_log, 'neither t1 nor machine log found', name=logger_name, /error
-      status += 1L
-      goto, sizecheck_done
-    endif
-    log_filename = t1_log_filename
-    n_log_lines = n_t1_log_lines
-    log_name = 't1'
-  endelse
 
   log_names = strarr(n_log_lines)
   log_sizes = lonarr(n_log_lines)
