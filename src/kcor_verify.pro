@@ -200,7 +200,10 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     goto, done
   endif
 
-  log_filename = filepath(date + '.kcor.t1.log', $
+  t1_log_filename = filepath(date + '.kcor.t1.log', $
+                          subdir=[date, 'level0'], $
+                          root=run->config('processing/raw_basedir'))
+  t2_log_filename = filepath(date + '.kcor.t2.log', $
                           subdir=[date, 'level0'], $
                           root=run->config('processing/raw_basedir'))
   machine_log_filename = filepath(date + '.kcor.machine.log', $
@@ -212,12 +215,20 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   ; TEST: check if log/list files exist
 
-  if (file_test(log_filename)) then begin
-    log_found = 1B
-    n_log_lines = file_lines(log_filename)
+  if (file_test(t1_log_filename)) then begin
+    t1_log_found = 1B
+    n_t1_log_lines = file_lines(t1_log_filename)
   endif else begin
-    log_found = 0B
-    n_log_lines = 0L
+    t1_log_found = 0B
+    n_t1_log_lines = 0L
+  endelse
+
+  if (file_test(t2_log_filename)) then begin
+    t2_log_found = 1B
+    n_t2_log_lines = file_lines(t2_log_filename)
+  endif else begin
+    t2_log_found = 0B
+    n_t2_log_lines = 0L
   endelse
 
   if (file_test(machine_log_filename)) then begin
@@ -230,12 +241,12 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   if (file_test(list_filename)) then n_list_lines = file_lines(list_filename)
 
-  if (~file_test(log_filename)) then begin 
+  if (~file_test(t1_log_filename)) then begin 
     if (run->epoch('require_t1_log')) then begin
       mg_log, 't1.log file not found', name=logger_name, /error
       status or= 1L
     endif else begin
-      mg_log, 't1.log file not found', name=logger_name, /warn
+      mg_log, 't1.log file not found', name=logger_name, /debug
     endelse
     goto, test2_done
   endif
@@ -244,8 +255,9 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     if (run->epoch('require_machine_log')) then begin
       mg_log, 'machine.log file not found', name=logger_name, /error
       status or= 1L
+      ; [TODO]: skip some testing?
     endif else begin
-      mg_log, 'machine.log file not found', name=logger_name, /warn
+      mg_log, 'machine.log file not found', name=logger_name, /info
     endelse
   endif
 
@@ -259,9 +271,9 @@ pro kcor_verify, date, config_filename=config_filename, status=status
   ;   list_file # of lines = log_file # of lines - 1
   ;   because the t1.log file might be included in the tar
 
-  if (log_found) then begin
-    mg_log, 'log file: %s (%d lines)', $
-            file_basename(log_filename), n_log_lines, $
+  if (t1_log_found) then begin
+    mg_log, 't1 log file: %s (%d lines)', $
+            file_basename(t1_log_filename), n_t1_log_lines, $
             name=logger_name, /info
   endif
   if (machine_log_found) then begin
@@ -275,16 +287,16 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   ; subtract t1, t2, and machine logs from tarlist file, i.e., -3 below
   if (log_found || machine_log_found) then begin
-    n_non_data_files = 2 * log_found + machine_log_found
+    n_non_data_files = t1_log_found + t2_log_found + machine_log_found
     ; determine whether comparing against t1.log or machine.log
-    if (log_found) then begin
+    if (t1_log_found) then begin
       name = 't1.log'
-      n_lines = n_log_lines
+      n_lines = n_t1_log_lines
     endif else begin
       name = 'machine.log'
       n_lines = n_machine_log_lines
     endelse
-    if ((n_lines ne n_list_lines - n_non_data_files) || (n_list_lines eq 0)) then begin 
+    if ((n_lines ne (n_list_lines - n_non_data_files)) || (n_list_lines eq 0)) then begin 
       mg_log, '# of lines in %s (%d) and tarlist (%d) do not match', $
               name, n_log_lines, n_list_lines - n_non_data_files, $
               name=logger_name, /error
@@ -293,8 +305,8 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     endif
   endif
 
-  if (machine_log_found and log_found) then begin
-    if ((n_machine_log_lines ne n_log_lines)) then begin 
+  if (machine_log_found and t1_log_found) then begin
+    if ((n_machine_log_lines ne n_t1_log_lines)) then begin 
       mg_log, '# of lines in t1.log and machine.log do not match', $
               name=logger_name, /error
       status or= 1L
@@ -338,7 +350,7 @@ pro kcor_verify, date, config_filename=config_filename, status=status
   log_size = 0L
 
   if (log_found) then begin
-    openr, lun, log_filename, /get_lun
+    openr, lun, t1_log_filename, /get_lun
     for  j = 0, n_log_lines - 1L do begin 
       readf, lun, log_name, log_size, format='(a24, 1x, f8.0)'
       log_name += '.gz'
@@ -364,7 +376,7 @@ pro kcor_verify, date, config_filename=config_filename, status=status
   endif
 
   if (log_found and machine_log_found) then begin
-    openr, log_lun, log_filename, /get_lun
+    openr, log_lun, t1_log_filename, /get_lun
     openr, machine_log_lun, machine_log_filename, /get_lun
     log_line = ''
     machine_log_line = ''
@@ -424,15 +436,19 @@ pro kcor_verify, date, config_filename=config_filename, status=status
 
   ; read log to find names and sizes
 
-  if (~log_found and machine_log_found) then begin
+  if (~t1_log_found and machine_log_found) then begin
     log_filename = machine_log_filename
     n_log_lines = n_machine_log_lines
+    log_name = 'machine'
   endif else begin
     if (~machine_log_found) then begin
       mg_log, 'neither t1 nor machine log found', name=logger_name, /error
       status += 1L
       goto, sizecheck_done
     endif
+    log_filename = t1_log_filename
+    n_log_lines = n_t1_log_lines
+    log_name = 't1'
   endelse
 
   log_names = strarr(n_log_lines)
@@ -539,24 +555,29 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     n_raw_files = long(output[0])
     if (n_elements(n_log_lines) gt 0L) then begin
       if (n_log_lines eq n_raw_files) then begin
-        mg_log, '# of L0 on %s (%d) matches t1.log (%d)', $
-                run->config('verification/raw_remote_server'), n_raw_files, n_log_lines, $
+        mg_log, '# of L0 on %s (%d) matches log %s (%d)', $
+                run->config('verification/raw_remote_server'), $
+                n_raw_files, log_name, n_log_lines, $
                 name=logger_name, /info
       endif else begin
-        mg_log, '# of L0 on %s (%d) does not match t1.log (%d)', $
-                run->config('verification/raw_remote_server'), n_raw_files, n_log_lines, $
+        mg_log, '# of L0 on %s (%d) does not match %s log (%d)', $
+                run->config('verification/raw_remote_server'), $
+                n_raw_files, log_name, n_log_lines, $
                 name=logger_name, /error
         status or= 1L
         goto, mlso_server_test_done
       endelse
     endif else if (n_elements(n_list_lines) gt 0L) then begin
-      if (n_list_lines - 2L eq n_raw_files) then begin
+      n_non_data_files = t1_log_found + t2_log_found + machine_log_found
+      if (n_list_lines - n_non_data_files eq n_raw_files) then begin
         mg_log, '# of L0 on %s (%d) matches tarlist (%d)', $
-                run->config('verification/raw_remote_server'), n_raw_files, n_list_lines - 2L, $
+                run->config('verification/raw_remote_server'), $
+                n_raw_files, n_list_lines - n_non_data_files, $
                 name=logger_name, /info
       endif else begin
         mg_log, '# of L0 on %s (%d) does not match tarlist (%d)', $
-                run->config('verification/raw_remote_server'), n_raw_files, n_list_lines - 2L, $
+                run->config('verification/raw_remote_server'), $
+                n_raw_files, n_list_lines - n_non_data_files, $
                 name=logger_name, /error
         status or= 1L
         goto, mlso_server_test_done
