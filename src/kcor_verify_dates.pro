@@ -1,6 +1,22 @@
 ; docformat = 'rst'
 
 
+;+
+; Expand a start/end date representing a range of days into an array of days.
+;
+; :Returns:
+;   strarr(n_days)
+;
+; :Params:
+;   start_date : in, required, type=string
+;     start date (inclusive) in the form "YYYYMMDD"
+;   end_date : in, required, type=string
+;     end date (inclusive) in the form "YYYYMMDD"
+;
+; :Keywords:
+;   count : out, optional, type=integer
+;     set to a named variable to retrieve the number of days returned
+;-
 function kcor_verify_dates_expandrange, start_date, end_date, count=n_days
   compile_opt strictarr
 
@@ -21,6 +37,19 @@ function kcor_verify_dates_expandrange, start_date, end_date, count=n_days
 end
 
 
+;+
+; Verify the processing handled all the data, archived it, and completed for a
+; set of dates.
+;
+; :Params:
+;   date_expression : in, required, type=string
+;     date(s) to verify, with commas separating dates or ranges (with hyphens
+;     separating begin/end dates)
+;
+; :Keywords:
+;   config_filename : in, required, type=string
+;     full path filename of configuration file
+;-
 pro kcor_verify_dates, date_expression, config_filename=config_filename
   compile_opt strictarr
   on_error, 2
