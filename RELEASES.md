@@ -1497,8 +1497,7 @@
 
 - fix check for calibration reduction status
 
-#### 2.2.57
+#### 2.2.57 [Dec 29, 2026]
 
 - allow different config FLAGS for launching CME detection
 - fix for verification with no t1 log
-
