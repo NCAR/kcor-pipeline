@@ -54,7 +54,8 @@ pro kcor_verify_dates, date_expression, config_filename=config_filename
   compile_opt strictarr
   on_error, 2
 
-  mg_log, name='kcor/verify', logger=logger
+  logger_name = 'kcor/verify'
+  mg_log, name=logger_name, logger=logger
   logger->setProperty, format='%(time)s %(levelshortname)s: %(message)s'
 
   ranges = strsplit(date_expression, ',', /extract, count=n_ranges)
@@ -68,22 +69,23 @@ pro kcor_verify_dates, date_expression, config_filename=config_filename
     case n_endpts of
       0: ; missing range expression, just skip
       1: begin
-          kcor_verify, endpts[0], config_filename=config_filename, status=status
+          kcor_verify, endpts[0], $
+                       config_filename=config_filename, $
+                       status=status, $
+                       logger_name=logger_name
           if (status ne 0L) then failed_days->add, endpts[0]
-          mg_log, name='kcor/verify', logger=logger
-          logger->setProperty, format='%(time)s %(levelshortname)s: %(message)s'
-          mg_log, divider, name='kcor/verify', /info
+          mg_log, divider, name=logger_name, /info
         end
       2: begin
           dates = kcor_verify_dates_expandrange(endpts[0], endpts[1], $
                                                 count=n_dates)
           for d = 0L, n_dates - 1L do begin
-            kcor_verify, dates[d], config_filename=config_filename, status=status
+            kcor_verify, dates[d], $
+                         config_filename=config_filename, $
+                         status=status, $
+                         logger_name=logger_name
             if (status ne 0L) then failed_days->add, dates[d]
-
-            mg_log, name='kcor/verify', logger=logger
-            logger->setProperty, format='%(time)s %(levelshortname)s: %(message)s'
-            mg_log, divider, name='kcor/verify', /info 
+            mg_log, divider, name=logger_name, /info 
          endfor
         end
       else: message, 'invalid date expression syntax'
@@ -91,13 +93,11 @@ pro kcor_verify_dates, date_expression, config_filename=config_filename
   endfor
 
   n_failed_days = failed_days->count()
-  mg_log, name='kcor/verify', logger=logger
-  logger->setProperty, format='%(time)s %(levelshortname)s: %(message)s'
   if (n_failed_days gt 0L) then begin
     mg_log, 'failed days: %s', strjoin(failed_days->toArray(), ', '), $
-            name='kcor/verify', /info
+            name=logger_name, /info
   endif else begin
-    mg_log, 'no failed days', name='kcor/verify', /info
+    mg_log, 'no failed days', name=logger_name, /info
   endelse
 
   ; use the config file to get database login info

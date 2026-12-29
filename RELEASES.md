@@ -1500,3 +1500,5 @@
 #### 2.2.57
 
 - allow different config FLAGS for launching CME detection
+- fix for verification with no t1 log
+

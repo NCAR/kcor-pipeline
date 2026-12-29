@@ -20,15 +20,16 @@
 ; :Keywords:
 ;   logger_name : in, type=string
 ;     name of logger
-;   run : in, required, type=object
-;     KCor run object
 ;   status : out, optional, type=integer
 ;     set to a named variable to retrieve the error status for the query,
 ;     0 for none, 1 for unable to compare, 2 for not matching
+;   run : in, required, type=object
+;     KCor run object
 ;-
 pro kcor_verify_remote, date, local_filename, remote_server, remote_basedir, $
-                        logger_name=logger_name, run=run, $
-                        status=status
+                        logger_name=logger_name, $
+                        status=status, $
+                        run=run
   compile_opt strictarr
 
   status = 0L
@@ -62,7 +63,7 @@ pro kcor_verify_remote, date, local_filename, remote_server, remote_basedir, $
   tokens = strsplit(output[0], /extract, count=n_tokens)
   if (n_tokens ne 9) then begin
     mg_log, 'bad format for ls -l output', name=logger_name, /error
-    mg_log, 'output: %s', output[0], name=logger_name, /debug
+    mg_log, 'output: %s', output[0], name=logger_name, /error
     status = 2L
     goto, remote_done
   endif
@@ -120,17 +121,19 @@ end
 ;     set to a named variable to retrieve the status of the date: 0 for success,
 ;     anything else indicates a problem
 ;-
-pro kcor_verify, date, config_filename=config_filename, status=status
+pro kcor_verify, date, $
+                 config_filename=config_filename, $
+                 status=status, $
+                 logger_name=logger_name
   compile_opt strictarr
 
   status = 0L
-  ;logger_name = 'kcor/verify'
 
   catch, error
   if (error ne 0) then begin
     catch, /cancel
     error = 1L
-    mg_log, /last_error, /critical
+    mg_log, /last_error, name=logger_name, /critical
     goto, done
   endif
   
@@ -163,9 +166,6 @@ pro kcor_verify, date, config_filename=config_filename, status=status
     status or= 1L
     goto, done
   endif
-
-  mg_log, name=logger_name, logger=logger
-  logger->setProperty, format='%(time)s %(levelshortname)s: %(message)s'
 
   ; list_file : listing of the tar file for that date
   ; log_file  : original t1.log file 
